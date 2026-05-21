@@ -1,0 +1,15 @@
+{
+  "name": "@greenwave/db",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "migrate": "node scripts/run-sql.mjs migrations",
+    "seed": "node scripts/run-sql.mjs seed",
+    "reset": "node scripts/run-sql.mjs reset",
+    "gen-types": "supabase gen types typescript --project-id $SUPABASE_PROJECT_REF --schema public > ../types/src/supabase.gen.ts"
+  },
+  "devDependencies": {
+    "pg": "^8.13.1",
+    "dotenv": "^16.4.5"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "@greenwave/agent",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Stub package.json so turbo can orchestrate the Python agent service.",
+  "scripts": {
+    "dev": "uv run uvicorn greenwave.server:app --reload --port 8000",
+    "start": "uv run uvicorn greenwave.server:app --host 0.0.0.0 --port 8000",
+    "test": "uv run pytest",
+    "lint": "uv run ruff check .",
+    "typecheck": "uv run mypy greenwave"
+  }
+}

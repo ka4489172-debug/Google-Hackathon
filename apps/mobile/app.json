@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "GreenWave",
+    "slug": "greenwave",
+    "version": "0.0.1",
+    "orientation": "portrait",
+    "scheme": "greenwave",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.greenwave.app",
+      "edgeToEdgeEnabled": true,
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "POST_NOTIFICATIONS"
+      ]
+    },
+    "plugins": [
+      "expo-router"
+    ]
+  }
+}

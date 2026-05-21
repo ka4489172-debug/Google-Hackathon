@@ -1,0 +1,586 @@
+# GreenWave — Build Plan & Research Brief
+
+**AISeekho2026 Antigravity Hackathon entry**
+Challenge 3: Crisis Intelligence & Response Orchestrator (CIRO)
+Team lead: Khizar Asim · Pakistan
+Document date: 2026-05-14
+
+---
+
+## Table of Contents
+
+1. [Executive Summary](#1-executive-summary)
+2. [The Problem & Why Now](#2-the-problem--why-now)
+3. [Competitive Landscape & Differentiation](#3-competitive-landscape--differentiation)
+4. [System Architecture](#4-system-architecture)
+5. [Tech Stack](#5-tech-stack)
+6. [Reusable Open-Source Components](#6-reusable-open-source-components)
+7. [Maps Integration — Agent by Agent](#7-maps-integration--agent-by-agent)
+8. [Mobile App Design](#8-mobile-app-design)
+9. [Simulation Plan](#9-simulation-plan)
+10. [Hackathon Deliverables & Rubric Strategy](#10-hackathon-deliverables--rubric-strategy)
+11. [Pakistan-Specific Hooks](#11-pakistan-specific-hooks)
+12. [Unfair-Advantage Moves](#12-unfair-advantage-moves)
+13. [6-Day Timeline](#13-6-day-timeline)
+14. [Open Questions & Risks](#14-open-questions--risks)
+15. [Sources](#15-sources)
+
+---
+
+## 1. Executive Summary
+
+**GreenWave** is a smartphone-native emergency corridor system orchestrated by Google Antigravity. When an ambulance is dispatched, GreenWave's multi-agent AI:
+
+1. Predicts the ambulance's path using Google Maps Routes API with real-time traffic.
+2. Identifies nearby drivers and traffic lights that conflict with the corridor.
+3. Generates *per-driver* spoken instructions ("Move right in 200 meters", "Wait at this green light").
+4. Decides which traffic lights to hold green, reasoning about cross-traffic trade-offs.
+5. Coordinates a fleet-wide response — turning every driver's phone into a node of an intelligent priority network.
+6. Restores normal flow and logs analytics after the ambulance clears.
+
+**One-line positioning:** *What Opticom and C-V2X achieve with dedicated hardware, GreenWave achieves with a phone app and an agentic AI — deployable in Pakistan today.*
+
+**Why Challenge 3 (CIRO):** The CIRO brief explicitly lists "accidents" and "infrastructure failures" as target crises, and its example output includes "dispatch emergency services" and "route updated on map / alert sent to users." An ambulance corridor is CIRO applied to one well-defined, high-impact crisis type.
+
+---
+
+## 2. The Problem & Why Now
+
+### The crisis is concrete
+
+- **Rescue 1122** advertises a 7-minute response time but is routinely defeated by traffic congestion in major Pakistani cities.
+- **Edhi Foundation** runs the largest ambulance network in Pakistan (and one of the largest globally), dialable at 115, free of charge — yet "an ambulance stuck in a traffic jam is an every-day occurrence on the streets" of Karachi (Karachi Traffic Police).
+- **November 2025**: Karachi inaugurated its *first ever* dedicated ambulance lane — a single street (Mansfield St, Saddar) in a city of 16+ million. Express Tribune called this woefully inadequate in its "Ambulance lanes" editorial.
+- "Emergency services are virtually non-existent in mo[text](GreenWave_Build_Plan.md)st of Pakistan" — recurring finding in healthcare-access literature.
+
+### The hardware path is closed
+
+| Solution | Why it can't deploy in Pakistan |
+|---|---|
+| GTT Opticom (IR preemption) | Requires emitters on every ambulance + receivers on every traffic light. No deployment infrastructure or budget. |
+| C-V2X (cellular V2X) | Requires C-V2X chips in vehicles + roadside units. Not even fully deployed in the US/EU. |
+| Waze + HAAS Alert | Cities must individually sign up with HAAS. No Pakistani city has. |
+| Dedicated ambulance lanes | One in Karachi as of Nov 2025; will take decades to scale. |
+
+**The software path is wide open.** A smartphone-based agentic corridor that uses existing GPS, existing maps, and existing 4G/5G — that's the only path that works in Pakistan in this decade.
+
+---
+
+## 3. Competitive Landscape & Differentiation
+
+### Three systems already exist. We're explicit about the gap.
+
+#### 3.1 Waze + HAAS Alert (2026 global rollout)
+- **What it does**: passively notifies drivers "emergency vehicle ahead."
+- **Limits**: no per-driver instructions, no traffic-light coordination, no path prediction, requires city-by-city HAAS sign-up.
+- **Our edge**: agentic per-driver reasoning, light-hold coordination, predictive path, deployable without city partnerships.
+
+#### 3.2 GTT Opticom (Miovision) — gold standard in US/EU
+- **What it does**: IR emitters on ambulances trigger traffic-light preemption.
+- **Limits**: requires hardware on every emergency vehicle AND receiver on every intersection. Costly, slow to deploy.
+- **Our edge**: software-only, smartphone-based, works without installing anything at intersections.
+
+#### 3.3 C-V2X (Ford ACCorD, IEEE research)
+- **What it does**: cellular V2X-based green wave for emergency vehicles.
+- **Limits**: requires C-V2X chips and roadside units. Frontier research, not real-world scaled.
+- **Our edge**: uses smartphones; works on existing networks today.
+
+### Positioning lesson
+
+Don't pretend prior art doesn't exist. **Open the demo video and README acknowledging Waze/Opticom/C-V2X and explaining why GreenWave fills the gap they can't.** This signals technical maturity to judges.
+
+---
+
+## 4. System Architecture
+
+### 4.1 The Antigravity ↔ ADK ↔ MCP relationship
+
+A critical insight most teams will miss:
+
+- **Google ADK (Agent Development Kit)** = the open-source Python framework. Your agents *are* ADK agents.
+- **Google Antigravity** = the IDE + Manager view + Artifacts + Skills system that hosts and orchestrates ADK agents.
+- **MCP (Model Context Protocol)** = the standardized way agents call external tools (like Google Maps) without bespoke integration code.
+
+So your real stack is:
+**Antigravity (orchestrator + IDE) → ADK agents (logic) → MCP servers (tools) → Google Maps APIs (data).**
+
+### 4.2 Agent topology
+
+```
+┌───────────────────────────────────────────────────────────────────────┐
+│ Antigravity Orchestrator (Manager view)                                │
+│  • holds session state                                                 │
+│  • emits Artifacts (workplan, traces) — these become the rubric's      │
+│    "Agent Trace / Logs" deliverable                                    │
+└───────────────────────────────────────────────────────────────────────┘
+                                  │
+                                  ▼
+┌──────────────────┐
+│ Triage Agent     │  Input: dispatch payload from Rescue 1122 (mock).
+│ (severity)       │  Decides: aggression level (full corridor vs. light alerts).
+└──────────────────┘
+        │
+        ▼
+┌──────────────────┐    ┌──────────────────┐
+│ Dispatch Agent   │───►│ Conflict Agent   │
+│ (Routes API)     │    │ (geofence)       │
+│ Predicts path    │    │ Finds drivers in │
+│ + ETA            │    │ corridor (~200m, │
+└──────────────────┘    │ same-direction)  │
+        │               └──────────────────┘
+        │                       │
+        ▼                       ▼
+┌──────────────────┐    ┌──────────────────┐
+│ Signal Agent     │    │ Driver Notify    │
+│ (queue-discharge │    │ Agent            │
+│ algorithm)       │    │ (TTS + push)     │
+│ Hold-light cmds  │    │ Per-driver msgs  │
+└──────────────────┘    └──────────────────┘
+        │                       │
+        └───────────┬───────────┘
+                    ▼
+          ┌──────────────────┐
+          │ Post-Incident    │
+          │ Agent            │
+          │ Restore + log    │
+          └──────────────────┘
+```
+
+### 4.3 Agent responsibilities
+
+| Agent | Input | Tool(s) | Output |
+|---|---|---|---|
+| **Triage** | Dispatch type, patient condition | (LLM only) | Severity level: `critical` / `urgent` / `routine` |
+| **Dispatch** | Ambulance origin + hospital dest, severity | `maps_directions` (Routes API, `TRAFFIC_AWARE_OPTIMAL`), `maps_search_along_route` | Predicted polyline, ETA, intersection list |
+| **Conflict** | Polyline + active driver positions (Firestore) | `maps_distance_matrix`, in-memory geofence | List of `{driverId, conflict_zone, time_to_conflict, recommended_action}` |
+| **Signal** | Ambulance position + intersection list | `maps_distance_matrix`, queue-discharge formula | List of `{lightId, hold_duration_s, justification}` |
+| **Driver Notify** | Conflict list + driver tokens | Firestore write + FCM mock | TTS-ready instruction strings |
+| **Post-Incident** | Pre/post route ETAs | `maps_directions` (recompute) | Outcome report (time saved, drivers notified, lights held) |
+
+### 4.4 Trade-off reasoning — the magic that wins points
+
+The rubric rewards "strong reasoning behind actions." Every agent output must include *justification*. Examples:
+
+**Signal Agent (good):**
+> "Hold light L-5 at green for 14 s. Reason: ambulance ETA at light = 18 s; current cycle would flip to red at 8 s. Holding adds ~32 s cross-traffic delay (3 vehicles affected) but saves 22 s on critical path. Severity = critical → trade favors corridor."
+
+**Signal Agent (bad):**
+> "Hold light L-5 at green."
+
+Build the reasoning into the system prompts. The Artifacts that Antigravity emits will surface this reasoning automatically — instant trace evidence.
+
+---
+
+## 5. Tech Stack
+
+### 5.1 The picks
+
+| Layer | Choice | Why |
+|---|---|---|
+| Agent framework | **Google ADK (Python)** | Native to Antigravity; multi-agent first-class |
+| Orchestrator/IDE | **Google Antigravity** | Mandatory per challenge brief |
+| Maps tool | **MCP Google Maps server** (`@cablate/mcp-google-map`) | 18 tools incl. routing, distance matrix, search-along-route. One env var. |
+| LLM | **Gemini 3 Pro** via Antigravity | Highest free rate limit; Google-judge friendly |
+| Mobile | **Flutter** + `google_maps_flutter` | Single codebase, faster than RN for maps, official Google package |
+| Voice alerts | `voice_guidance` + `flutter_tts` | Hands-free driver UX, supports Urdu |
+| Safety overlay | `navigation_safety` (`SafetyOverlay` widget) | Non-blocking driver-safe alerts |
+| Backend | **Firestore + StreamBuilder** | Real-time sync without server code |
+| Location | `geolocator` + `permission_handler` | Standard Flutter location stack |
+| Geofencing | `GeoFlutterFire` | Server-side conflict detection |
+
+### 5.2 What we are *not* using (and why)
+
+- **SUMO traffic simulator** — heavyweight, TraCI learning curve too steep for 6 days. We mock with Firestore.
+- **Reinforcement learning** for the Signal Agent — training time eats the schedule. Use the queue-discharge formula from the IFAC 2020 paper instead.
+- **Real V2X infrastructure** — doesn't exist in Pakistan; not the point.
+- **React Native** — Flutter maps are smoother and the rebuild loop is faster.
+- **Custom WebSocket server** — Firestore real-time is free and zero-config.
+
+---
+
+## 6. Reusable Open-Source Components
+
+Marked with verdicts: **Use**, **Study**, **Cite**, **Skip**.
+
+### 6.1 Agent framework layer
+
+| Repo | Verdict | Notes |
+|---|---|---|
+| [`google/adk-python`](https://github.com/google/adk-python) | **Use** | Framework backbone |
+| [`google/adk-samples`](https://github.com/google/adk-samples) | **Study** | Mine `travel-concierge` for orchestrator + Maps tool pattern |
+| [`sokart/adk-walkthrough`](https://github.com/sokart/adk-walkthrough) | **Study** | Hierarchical agent delegation patterns |
+| [`Sri-Krishna-V/awesome-adk-agents`](https://github.com/Sri-Krishna-V/awesome-adk-agents) | Index | Skim for patterns |
+
+### 6.2 Maps tool layer
+
+| Repo | Verdict | Notes |
+|---|---|---|
+| [`cablate/mcp-google-map`](https://github.com/cablate/mcp-google-map) | **Use** | `npx @cablate/mcp-google-map --stdio` + `GOOGLE_MAPS_API_KEY` |
+| [`david-pivonka/google-maps-mcp-server`](https://github.com/david-pivonka/google-maps-mcp-server) | Backup | Uses newest APIs |
+| [`Garblesnarff/google-maps-mcp`](https://github.com/Garblesnarff/google-maps-mcp) | Backup | 14 tools |
+
+### 6.3 Traffic / preemption layer
+
+| Repo | Verdict | Notes |
+|---|---|---|
+| [`aa4cc/evp`](https://github.com/aa4cc/evp) | **Cite + steal algorithm** | IFAC 2020 queue-discharge preemption — use as Signal Agent formula |
+| [`Gaochengzhi/Emergency_Traffic_Simulation`](https://github.com/Gaochengzhi/Emergency_Traffic_Simulation) | Reference | SUMO setup (don't fork) |
+| [`kosenina/EVPS`](https://github.com/kosenina/EVPS) | Reference | Emergency vehicle preemption simulator |
+| [`rdulmina/Traffic-Control-Reinforcement-Learing-Agent`](https://github.com/rdulmina/Traffic-Control-Reinforcement-Learing-Agent) | Cite as future work | RL agent for emergency lights |
+| [`LucasAlegre/sumo-rl`](https://github.com/LucasAlegre/sumo-rl) | Skip | Gymnasium-compatible RL env |
+| [`incubateind/Geofencing-for-Emergency-Vehicles`](https://github.com/incubateind/Geofencing-for-Emergency-Vehicles) | Study | Geofencing logic for Conflict Agent |
+| [`usdot-fhwa-OPS/V2X-Hub`](https://github.com/usdot-fhwa-OPS/V2X-Hub) | **Cite as "what we replace"** | "GreenWave provides the agentic decision layer V2X-Hub assumes but doesn't include" |
+| [`AndreaVidali/Deep-QLearning-Agent-for-Traffic-Signal-Control`](https://github.com/AndreaVidali/Deep-QLearning-Agent-for-Traffic-Signal-Control) | Reference | Deep Q-learning for traffic signal phasing |
+| [`TJ1812/Adaptive-Traffic-Signal-Control-Using-Reinforcement-Learning`](https://github.com/TJ1812/Adaptive-Traffic-Signal-Control-Using-Reinforcement-Learning) | Reference | Adaptive RL signal control |
+
+### 6.4 Mobile layer
+
+| Repo / Package | Verdict | Notes |
+|---|---|---|
+| `google_maps_flutter` | **Use** | Official Google package |
+| `geolocator` + `permission_handler` | **Use** | Standard location stack |
+| [`GeoFlutterFire`](https://pub.dev/packages/geoflutterfire2) | **Use** | Firestore geofencing |
+| [`voice_guidance`](https://pub.dev/packages/voice_guidance) | **Use** | TTS abstraction |
+| [`navigation_safety`](https://pub.dev/packages/navigation_safety) | **Use** | SafetyOverlay widget |
+| [`aimelive/quickstep_app`](https://github.com/aimelive/quickstep_app) | Study | Real-time location tracking patterns |
+| [`cihatfurkaneken/CarFollowFlutter`](https://github.com/cihatfurkaneken/CarFollowFlutter) | Study | Live location sharing patterns |
+
+---
+
+## 7. Maps Integration — Agent by Agent
+
+### 7.1 Routes API configuration
+
+Use `TRAFFIC_AWARE_OPTIMAL` routing preference for the Dispatch Agent. This invokes Google's best route quality with real-time traffic, powered by DeepMind's graph neural network predictions. Mentioning DeepMind in the README is a free credibility lift with Google judges.
+
+```python
+# Dispatch Agent tool call (via MCP)
+maps_directions(
+    origin="ambulance_position",
+    destination="hospital_position",
+    routing_preference="TRAFFIC_AWARE_OPTIMAL",
+    travel_mode="DRIVE",
+    extra_computations=["TRAFFIC_ON_POLYLINE"]
+)
+```
+
+### 7.2 Per-agent API contract
+
+**Dispatch Agent**
+- `maps_directions` → returns polyline, ETA, distance.
+- `maps_search_along_route` → returns intersections/POIs touching the polyline.
+- Output: `{polyline, eta_seconds, intersections: [...]}`
+
+**Conflict Agent**
+- Reads Firestore for `drivers/{id}/position`.
+- For each driver: `maps_distance_matrix(driver_pos, ambulance_pos)`.
+- In-memory geofence: driver is in conflict if `distance < 200m AND same_direction_of_travel`.
+- Output: `[{driverId, distance_m, time_to_conflict_s, action: "move_right" | "stop" | "hold_at_green"}]`
+
+**Signal Agent**
+- For each intersection from Dispatch Agent's output:
+  - `maps_distance_matrix(ambulance, intersection)` → time to reach.
+  - Apply queue-discharge formula (see §7.3) → hold duration.
+- Output: `[{lightId, hold_duration_s, justification}]`
+
+**Driver Notify Agent**
+- No Maps calls. Pure write-side.
+- For each conflict driver, write to `notifications/{driverId}` in Firestore with TTS-ready strings (English + Urdu).
+
+**Post-Incident Agent**
+- `maps_directions` again with current traffic → records "ETA after corridor cleared."
+- Computes time-saved, drivers-notified count, lights-held count.
+
+### 7.3 Queue-discharge preemption formula (from IFAC 2020 paper)
+
+```
+hold_duration = (queue_length / discharge_rate) + safety_margin
+```
+
+Where:
+- `queue_length` = number of vehicles between current red bar and stop line (estimated from Maps traffic density or set as a demo constant).
+- `discharge_rate` ≈ 1.5 vehicles/second (literature standard).
+- `safety_margin` = 3 seconds.
+
+For the demo: pin `queue_length = 6` and you get `hold_duration = 7 s`. Tweak per intersection for visual variety.
+
+Cite [aa4cc/evp](https://github.com/aa4cc/evp) and the IFAC paper in the README — your Signal Agent isn't improvising, it's implementing peer-reviewed research.
+
+---
+
+## 8. Mobile App Design
+
+### 8.1 Two app modes in one binary
+
+- **Driver mode** (default) — shows map, listens for corridor alerts, displays/speaks instructions.
+- **Dispatcher mode** (debug/demo) — lets you spawn an ambulance dispatch event. Used by the demo presenter.
+
+### 8.2 Driver UX principles
+
+- **Voice-first.** Drivers can't look at phones. Every alert is spoken via `flutter_tts` in the user's language (English / Urdu).
+- **Visual minimalism.** A single high-contrast color band at the top of the screen (`SafetyOverlay`) indicates corridor status: green (clear), amber (corridor active nearby), red (you are in the corridor).
+- **One-tap acknowledge.** Big button to confirm "I've moved right" — feeds back to the Conflict Agent.
+
+### 8.3 Sample voice prompts
+
+- English: *"Ambulance approaching. Please move to the right lane in 200 meters."*
+- Urdu: *"Ambulance aa rahi hai. 200 meter baad dayein lane mein chalein."*
+- At an intersection: *"Please wait at this green light. Ambulance is turning."*
+
+### 8.4 Screens
+
+1. Map (default driver view)
+2. Active alert (full-screen takeover when in corridor)
+3. Acknowledgement
+4. Dispatcher console (separate route, hidden from normal users)
+
+---
+
+## 9. Simulation Plan
+
+### 9.1 The mock city
+
+- **Location**: Islamabad sector grid (G-10, G-11, G-13 — same sectors the challenge brief uses).
+- **Actors**:
+  - 1 ambulance (animated marker following Routes API polyline)
+  - 8–12 simulated drivers (their phones run the app)
+  - 5–7 traffic lights (Firestore documents with `state: red|yellow|green|held`)
+  - 2 hospitals (PIMS, Shifa) + 2 dispatch points
+
+### 9.2 Action simulation = Firestore writes
+
+Every agent action writes to Firestore. The Flutter app reads via `StreamBuilder`. Visible state changes:
+
+| Action | Firestore path | Visual result |
+|---|---|---|
+| Light held green | `lights/{id}.state = "held"` | Light icon on map flips green |
+| Driver notified | `notifications/{driverId}` | Driver's app speaks the alert, shows banner |
+| Ambulance moves | `ambulance/active.position` | Marker animates along polyline |
+| Trip ends | `ambulance/active.status = "complete"` | All lights restore; post-incident report fires |
+
+### 9.3 The killer demo shot — before vs after
+
+Run the demo twice in the video:
+1. **Baseline run**: agents disabled. Ambulance hits red lights, drivers don't yield. ETA = 8 min.
+2. **GreenWave run**: agents enabled. Corridor opens. ETA = 4 min.
+
+Side-by-side, this is the single most important shot in the video.
+
+---
+
+## 10. Hackathon Deliverables & Rubric Strategy
+
+### 10.1 Required deliverables
+
+| Item | Source |
+|---|---|
+| Working prototype with **mobile app (MUST)** + web app (optional) | Build |
+| Demo video (3–5 min) showing input → insight → action → simulation → result | Record |
+| Agent Trace / Logs from Antigravity (workplan, tasks plan, reasoning, decision flow, action execution) | **Antigravity Artifacts auto-generate these** |
+| README with architecture, tools/APIs, Antigravity usage, assumptions | Write |
+
+### 10.2 Rubric weights & how to win each
+
+| Criterion | Weight | Strategy |
+|---|---|---|
+| Use of Google Antigravity | **25%** | Build inside Antigravity (Manager view). Use Artifacts for traces. Package GreenWave knowledge as an Antigravity **Skill** (`SKILL.md`). Wire MCP servers via `mcp_config.json`. |
+| Agentic reasoning & workflow | **20%** | 5 specialized agents with **trade-off reasoning** in every output. Show planning → decision → action → follow-up trace. |
+| Situation detection & analysis | **20%** | Triage Agent makes the system *predictive* (severity-driven aggression), not just reactive. |
+| Action simulation & outcome | **15%** | 3 visible state changes per run (lights, notifications, ETA). Before-vs-after side-by-side in video. |
+| Technical implementation | **10%** | Clean Flutter repo. One handled edge case: mid-trip rerouting. |
+| Innovation & UX | **10%** | **Voice-first UX** with Urdu support. Drivers don't need to look at phones. |
+
+---
+
+## 11. Pakistan-Specific Hooks
+
+The Ministry of IT & Telecom is on the panel. Bake in:
+
+- **Mock dispatch source** = "Rescue 1122" branding (logo, color, payload format matching their public service style).
+- **Edhi** as secondary dispatcher (dial 115) in the scenario.
+- **Demo city** = Islamabad sectors (G-10/G-13 — same as the challenge brief's examples).
+- **Both Urdu and English** voice prompts in the demo. Use `flutter_tts` with Urdu locale.
+- **README intro citation**: "Karachi got its first dedicated ambulance lane in November 2025 — a single street, in a city of 16 million. Software corridors scale where infrastructure can't."
+- **Cite Express Tribune's "Ambulance lanes" editorial** as evidence the problem is publicly recognized.
+
+---
+
+## 12. Unfair-Advantage Moves
+
+Cheap to add, almost nobody else will do them:
+
+1. **Antigravity Skill packaging** — Bundle GreenWave domain knowledge (preemption thresholds, Islamabad sector geofences, dispatch payload schemas) as a directory with `SKILL.md`. ~30 min of work; reads as deep Antigravity expertise.
+2. **MCP Google Maps server** — Drop in instead of bespoke REST calls. ~1 hour; reads as professional architecture.
+3. **TRAFFIC_AWARE_OPTIMAL routing + DeepMind name-drop** in README — free credibility.
+4. **Pre-vs-post side-by-side in demo video** — visceral proof of value.
+5. **Urdu voice alerts** — judges from MoITT will react emotionally.
+6. **Cite IFAC 2020 queue-discharge paper** — your Signal Agent implements peer-reviewed research, not improvisation.
+7. **Cite USDOT V2X-Hub** in README as "what we replace" — proves landscape awareness.
+
+---
+
+## 13. 6-Day Timeline
+
+Submission due **2026-05-20**. Today is **2026-05-14**. That's 6 days.
+
+| Day | Focus | Outcome |
+|---|---|---|
+| **Day 1 (May 14)** | Architecture + scaffolding | ADK agent skeletons, MCP Maps wired in Antigravity, Flutter project init |
+| **Day 2 (May 15)** | Dispatch + Conflict agents | Ambulance dispatched → predicted path → drivers identified |
+| **Day 3 (May 16)** | Signal + Driver Notify agents | Lights held + per-driver TTS instructions firing |
+| **Day 4 (May 17)** | Mobile UX polish + Triage + Post-Incident | Full flow end-to-end in driver app |
+| **Day 5 (May 18)** | Demo dry run + bug fixes | Before-vs-after recorded successfully once |
+| **Day 6 (May 19)** | Demo video edit + README | Submit by morning of May 20 |
+| **May 20** | Submit | — |
+| **May 25–26** | Regional finals (if shortlisted) | — |
+
+**Demo-first build order**: scope every day's work to "what do I need to capture this shot in the video?" Cut anything that doesn't show up on screen.
+
+---
+
+## 14. Open Questions & Risks
+
+### Open questions
+- **Antigravity hosting**: does the Manager view support running ADK agents continuously during a demo, or do we need a side server?
+- **Firestore rate limits**: 8–12 simulated drivers each emitting positions every 1s = 12 writes/s. Within free tier, but check.
+- **TTS quality for Urdu**: test `flutter_tts` Urdu voice on the demo device — fall back to pre-recorded clips if synthesis sounds robotic.
+- **MCP server stability**: confirm `@cablate/mcp-google-map` is stable on Windows (development machine OS).
+
+### Risks & mitigations
+| Risk | Mitigation |
+|---|---|
+| Google Maps API quota exhausted mid-demo | Use the hackathon credit (`goo.gle/aiseekho2026-hackcredits3`); cache routes for replay; have a fully canned playback mode as backup |
+| Demo network fails on stage | Record the 3-minute "money shot" before the live demo as a fallback |
+| Agent traces look thin | Bias every agent's system prompt toward verbose justification; Artifacts will capture it |
+| Multi-agent latency too high | Cap LLM calls per run; parallelize Conflict + Signal agents (they're independent) |
+| Scope creep on mobile UX | Lock UX to 4 screens by Day 2 |
+
+---
+
+## 15. Sources
+
+### Hackathon & official
+- AISeekho2026 Hackathon credits redemption: https://goo.gle/aiseekho2026-hackcredits3
+- Google Antigravity (official): https://antigravity.google/docs/agent
+- Build with Google Antigravity (Google Developers Blog): https://developers.googleblog.com/build-with-google-antigravity-our-new-agentic-development-platform/
+- Getting Started with Google Antigravity (Codelabs): https://codelabs.developers.google.com/getting-started-google-antigravity
+- Google Antigravity (Wikipedia): https://en.wikipedia.org/wiki/Google_Antigravity
+
+### Antigravity & ADK ecosystem
+- Agent Orchestration in Antigravity: Multi-Agent Setup (2026): https://antigravity.codes/blog/antigravity-agent-orchestration-multi-agent
+- Antigravity + n8n Integration Guide: https://agentpedia.codes/blog/antigravity-n8n-integration
+- Antigravity Tutorial: Multi-agent, MCP, and Gemini (YouTube): https://www.youtube.com/watch?v=XdX2usTe7_s
+- Tutorial: Getting Started with Antigravity Skills (Medium): https://medium.com/google-cloud/tutorial-getting-started-with-antigravity-skills-864041811e0d
+- Google Antigravity Review 2026 (ToolJunction): https://www.tooljunction.io/ai-tools/antigravity
+- Agent Development Kit (ADK) docs: https://google.github.io/adk-docs/
+- ADK multi-agent systems: https://google.github.io/adk-docs/agents/multi-agents/
+- Build multi-agentic systems using Google ADK (Google Cloud Blog): https://cloud.google.com/blog/products/ai-machine-learning/build-multi-agentic-systems-using-google-adk
+
+### GitHub — agent framework
+- `google/adk-python`: https://github.com/google/adk-python
+- `google/adk-samples`: https://github.com/google/adk-samples
+- `sokart/adk-walkthrough`: https://github.com/sokart/adk-walkthrough
+- `Sri-Krishna-V/awesome-adk-agents`: https://github.com/Sri-Krishna-V/awesome-adk-agents
+- `langchain-ai/langgraph` (alt framework reference): https://github.com/langchain-ai/langgraph
+- `von-development/awesome-LangGraph`: https://github.com/von-development/awesome-LangGraph
+
+### GitHub — MCP servers (Google Maps)
+- `cablate/mcp-google-map`: https://github.com/cablate/mcp-google-map
+- `david-pivonka/google-maps-mcp-server`: https://github.com/david-pivonka/google-maps-mcp-server
+- `Garblesnarff/google-maps-mcp`: https://github.com/Garblesnarff/google-maps-mcp
+- `modelcontextprotocol/servers`: https://github.com/modelcontextprotocol/servers
+- MCP tools (ADK docs): https://google.github.io/adk-docs/tools-custom/mcp-tools/
+- Building My First MCP Server with Google Routes API: https://www.workingsoftware.dev/building-my-first-mcp-server-a-practical-guide-with-google-routes-api/
+
+### Google Maps Platform
+- Routes API — Compute Routes Overview: https://developers.google.com/maps/documentation/routes/compute-route-over
+- Routes API — Traffic Options: https://developers.google.com/maps/documentation/routes/traffic-opt
+- Routes API — Trade-offs config: https://developers.google.com/maps/documentation/routes/config_trade_offs
+- Traffic Layer (Maps JS API): https://developers.google.com/maps/documentation/javascript/examples/layer-traffic
+- Building a Traffic-Aware Route Finder: https://masterconcept.ai/learning-articles/google-maps-platform-2/building-a-traffic-aware-route-finder-with-google-maps-routes-api/
+
+### GitHub — traffic preemption & simulation
+- `aa4cc/evp` (queue-discharge preemption, IFAC 2020): https://github.com/aa4cc/evp
+- `Gaochengzhi/Emergency_Traffic_Simulation`: https://github.com/Gaochengzhi/Emergency_Traffic_Simulation
+- `kosenina/EVPS`: https://github.com/kosenina/EVPS
+- `rdulmina/Traffic-Control-Reinforcement-Learing-Agent`: https://github.com/rdulmina/Traffic-Control-Reinforcement-Learing-Agent
+- `LucasAlegre/sumo-rl`: https://github.com/LucasAlegre/sumo-rl
+- `AndreaVidali/Deep-QLearning-Agent-for-Traffic-Signal-Control`: https://github.com/AndreaVidali/Deep-QLearning-Agent-for-Traffic-Signal-Control
+- `TJ1812/Adaptive-Traffic-Signal-Control-Using-Reinforcement-Learning`: https://github.com/TJ1812/Adaptive-Traffic-Signal-Control-Using-Reinforcement-Learning
+- `incubateind/Geofencing-for-Emergency-Vehicles`: https://github.com/incubateind/Geofencing-for-Emergency-Vehicles
+- RL for Traffic Signal Control: https://traffic-signal-control.github.io/
+- `DaRL-LibSignal/awesome-RL-traffic-signals`: https://github.com/DaRL-LibSignal/awesome-RL-traffic-signals
+
+### GitHub — V2X infrastructure
+- `usdot-fhwa-OPS/V2X-Hub`: https://github.com/usdot-fhwa-OPS/V2X-Hub
+- `usdot-fhwa-stol/telematics-v2x-radio-unit`: https://github.com/usdot-fhwa-stol/telematics-v2x-radio-unit
+- Emergency Vehicle Detection using V2X (Autoware): https://github.com/orgs/autowarefoundation/discussions/4044
+
+### GitHub — mobile / Flutter
+- `aimelive/quickstep_app`: https://github.com/aimelive/quickstep_app
+- `cihatfurkaneken/CarFollowFlutter`: https://github.com/cihatfurkaneken/CarFollowFlutter
+- `Amanullahgit/Live-Location-Tracker-Flutter`: https://github.com/Amanullahgit/Live-Location-Tracker-Flutter
+- Flutter real-time geolocation (Fireship): https://fireship.io/lessons/flutter-realtime-geolocation-firebase/
+- Real-time Location Updates on Google Maps in Flutter (Medium): https://medium.com/flutter-community/implement-real-time-location-updates-on-google-maps-in-flutter-235c8a09173e
+- FlutterFlow live tracking driver app: https://blog.flutterflow.io/live-tracking-google-maps-driver/
+
+### Flutter packages
+- `voice_guidance`: https://pub.dev/packages/voice_guidance
+- `navigation_safety`: https://pub.dev/packages/navigation_safety
+- `voice_command_manager`: https://pub.dev/packages/voice_command_manager
+- Flutter AI voice / TTS packages (Flutter Gems): https://fluttergems.dev/ai-voice-assistant/
+- Speech-to-Text and Voice Command Recognition in Flutter (GeekyAnts): https://geekyants.com/blog/implementing-speech-to-text-and-voice-command-recognition-in-flutter-enhancing-user-interaction
+
+### GitHub — ambulance/emergency apps (reference patterns)
+- `Sahiljain0/Ambulance-Tracking-App`: https://github.com/Sahiljain0/Ambulance-Tracking-App
+- `lakshmi-warrier/ambulance-tracker`: https://github.com/lakshmi-warrier/ambulance-tracker
+- `anujanegi/Amber`: https://github.com/anujanegi/Amber
+- `prasad-kumkar/ambulance-app`: https://github.com/prasad-kumkar/ambulance-app
+- `Abdulrahman-Khalid/nabd-react-native`: https://github.com/Abdulrahman-Khalid/nabd-react-native
+- `arib1205/EVeReSt-Emergency-Vehicle-Response-System`: https://github.com/arib1205/EVeReSt-Emergency-Vehicle-Response-System
+- `sumeetkr/OpenAlerts`: https://github.com/sumeetkr/OpenAlerts
+
+### Waze / HAAS Alert (prior art)
+- Waze expands emergency vehicle alerts worldwide (Digital Trends): https://www.digitaltrends.com/cars/waze-expands-speed-bump-toll-and-emergency-vehicle-alerts-worldwide/
+- Spot emergency vehicles (Waze Help): https://support.google.com/waze/answer/14716475
+- Safety Cloud Digital Alerting in Waze Maps (HAAS Alert): https://www.haasalert.com/safety-cloud-digital-alerting-waze-maps
+- First responders use Waze to alert drivers (EMS1): https://www.ems1.com/communications-dispatch/articles/first-responders-use-waze-app-to-alert-drivers-of-emergency-vehicles-5PTB0sxi226O0uFy/
+- Waze 2026 global expansion (WebProNews): https://www.webpronews.com/waze-expands-global-alerts-speed-bumps-tolls-emergencies-in-2026/
+- How Waze Alerts Users of Ambulances (AutoEvolution): https://www.autoevolution.com/news/how-waze-alerts-users-of-ambulances-and-fire-trucks-239464.html
+
+### Opticom / preemption (prior art)
+- Miovision Opticom Emergency Vehicle Preemption: https://miovision.com/opticom/emergency-vehicle-preemption/
+- Opticom platform overview: https://miovision.com/opticom/
+- Traffic Signal Preemption (Wikipedia): https://en.wikipedia.org/wiki/Traffic_signal_preemption
+- Signal Control Products — Preemption Systems: https://www.signalcontrol.com/products_preemption.asp
+
+### V2X research (prior art)
+- Ford C-V2X smart traffic lights (Ford Media): https://media.ford.com/content/fordmedia/feu/en/news/2022/03/29/ford_s-smart-traffic-lights-go-green-for-emergency-vehicles-.html
+- Ford C-V2X trial (Automotive Testing Tech): https://www.automotivetestingtechnologyinternational.com/news/v2xv2v/ford-trials-c-v2x-traffic-lights-that-aid-emergency-vehicles.html
+- V2X-Based Emergency Corridor (IEEE): https://ieeexplore.ieee.org/document/9580034/
+- V2X Enabled Emergency Vehicle Alert System (arXiv): https://arxiv.org/html/2403.19402v1
+- Mobility Sensing and V2X Communication (Springer): https://link.springer.com/article/10.1007/s11036-022-02056-9
+- Modelling green waves for emergency vehicles (ResearchGate): https://www.researchgate.net/publication/334050103_Modelling_green_waves_for_emergency_vehicles_using_connected_traffic_data
+- Algorithm for Optimized Green Corridor (ResearchGate): https://www.researchgate.net/publication/361229746_Algorithm_for_Creating_Optimized_Green_Corridor_for_Emergency_Vehicles_with_Minimum_Possible_Disturbance_in_Traffic
+
+### Geofencing & corridor detection
+- Geofencing to prevent collisions with emergency vehicles (ScienceDirect): https://www.sciencedirect.com/science/article/pii/S2590198224002835
+- Map-based geofencing for emergency vehicle (Google Patents US10706722B1): https://patents.google.com/patent/US10706722B1/en
+- Decentralized Emergency Service Vehicle Pre-Emption (ResearchGate): https://www.researchgate.net/publication/343030608_Decentralized_Emergency_Service_Vehicle_Pre-Emption_System_Using_RF_Communication_and_GNSS-Based_Geo-Fencing
+- Corridor geofencing types (GoCodes): https://gocodes.com/fleet-tracking/geofencing-types-for-vehicle-tracking/
+- NextBillion — geofencing for emergency services: https://nextbillion.ai/blog/geofencing-and-dynamic-planning-for-emergency-services
+
+### Pakistan context
+- Rescue 1122 official: https://www.rescue.gov.pk/
+- Rescue 1122 (Wikipedia): https://en.wikipedia.org/wiki/Rescue_1122
+- Pakistan Emergency Numbers guide: https://emergencyinfocard.com/blog/pakistan-emergency-numbers-guide
+- Emergency Services in Pakistan (Zameen Blog): https://www.zameen.com/blog/emergency-services-pakistan-contact-helplines.html
+- Ambulance lanes editorial (Express Tribune): https://tribune.com.pk/story/2579616/ambulance-lanes
+- Karachi's first dedicated ambulance lane (ProPakistani, Nov 2025): https://propakistani.pk/2025/11/27/major-road-in-karachi-gets-dedicated-ambulance-lane/
+- Pakistan Traffic Congestion Index (Traffic Index): https://trafficindex.org/cities/pakistan/
+- Karachi Traffic Police on ambulance jams (Facebook): https://www.facebook.com/karachitrafficpoliceofficial/posts/an-ambulance-stuck-in-a-traffic-jam-is-an-every-day-occurrence-on-the-streets-of/1696604640551450/
+- Predicting Ambulance Time of Arrival (PMC): https://pmc.ncbi.nlm.nih.gov/articles/PMC4288957/
+
+---
+
+*End of document. Last updated 2026-05-14.*
